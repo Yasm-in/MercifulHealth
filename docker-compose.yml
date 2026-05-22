@@ -1,0 +1,55 @@
+version: "3.9"
+
+# ─────────────────────────────────────────────────────────
+# docker-compose.yml  ·  Merciful Health CRM v3
+#
+# Profiles:
+#   dev   — hot-reload Flask dev server on port 5000
+#   prod  — Gunicorn production server on port 8000
+#
+# Usage:
+#   docker compose --profile dev  up --build
+#   docker compose --profile prod up --build -d
+# ─────────────────────────────────────────────────────────
+
+services:
+
+  # ── Development server ───────────────────────────────────
+  crm-dev:
+    profiles: [dev]
+    build:
+      context: .
+      target:  builder       # use the lighter builder stage
+    working_dir: /build
+    volumes:
+      - .:/build             # live reload from host
+      - crm-data-dev:/data
+    environment:
+      - FLASK_ENV=development
+      - DB_PATH=/data/crm.db
+    command: python app.py
+    ports:
+      - "5000:5000"
+
+  # ── Production server ────────────────────────────────────
+  crm-prod:
+    profiles: [prod]
+    build:
+      context: .
+      target:  production
+    volumes:
+      - crm-data:/data       # persist SQLite across restarts
+    environment:
+      - DB_PATH=/data/crm.db
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
+      interval: 30s
+      timeout:  5s
+      retries:  3
+
+volumes:
+  crm-data:
+  crm-data-dev:

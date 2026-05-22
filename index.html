@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description"
+        content="Merciful Health CRM — Patient lifecycle management for clinic teams in East Africa.">
+  <meta name="theme-color" content="#0f1a12">
+
+  <!-- Open Graph (portfolio / sharing) -->
+  <meta property="og:title"       content="Merciful Health CRM">
+  <meta property="og:description" content="Production-ready patient management system built with Flask and vanilla JS.">
+  <meta property="og:type"        content="website">
+
+  <title>Merciful Health CRM</title>
+  <link rel="stylesheet" href="/static/css/main.css">
+
+  <!-- Chart.js — loaded in head so it's ready before first paint -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<!-- Mobile sidebar backdrop -->
+<div class="mob-overlay" id="mob-overlay" aria-hidden="true"></div>
+
+<div class="app-shell">
+
+  <!-- ══════════════════════════════════════════════
+       SIDEBAR
+  ══════════════════════════════════════════════ -->
+  <aside class="sidebar" id="sidebar" role="navigation" aria-label="Primary navigation">
+
+    <div class="sidebar-brand">
+      <div class="brand-mark">
+        <div class="brand-cross" aria-hidden="true">✚</div>
+        <div>
+          <div class="brand-name">Merciful Health</div>
+        </div>
+      </div>
+      <div class="brand-tagline">Patient lifecycle management</div>
+    </div>
+
+    <nav>
+      <span class="nav-section-label">Workspace</span>
+
+      <button class="nav-item active" data-view="dashboard"
+              aria-current="page" role="menuitem">
+        <span class="nav-icon" aria-hidden="true">◉</span>
+        Dashboard
+      </button>
+
+      <button class="nav-item" data-view="patients"
+              aria-current="false" role="menuitem">
+        <span class="nav-icon" aria-hidden="true">◈</span>
+        All Patients
+      </button>
+
+      <button class="nav-item" data-view="add-patient"
+              aria-current="false" role="menuitem">
+        <span class="nav-icon" aria-hidden="true">⊕</span>
+        New Patient
+      </button>
+
+      <div class="sidebar-divider" role="separator"></div>
+      <span class="nav-section-label">Quick Filters</span>
+
+      <button class="nav-item" data-view="patients" data-status="Follow-up Needed"
+              aria-current="false" role="menuitem">
+        <span class="nav-icon" aria-hidden="true">◷</span>
+        Follow-up Queue
+        <span class="nav-badge" id="nav-followup-badge" aria-label="overdue count">0</span>
+      </button>
+
+      <button class="nav-item" data-view="patients" data-status="In Treatment"
+              aria-current="false" role="menuitem">
+        <span class="nav-icon" aria-hidden="true">◈</span>
+        In Treatment
+      </button>
+
+      <button class="nav-item" data-view="patients" data-status="New"
+              aria-current="false" role="menuitem">
+        <span class="nav-icon" aria-hidden="true">◌</span>
+        New Intakes
+      </button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <a class="sidebar-export" href="/api/export/patients.csv"
+         download aria-label="Export all patients as CSV">
+        <span aria-hidden="true">⬇</span> Export CSV
+      </a>
+    </div>
+  </aside>
+
+  <!-- ══════════════════════════════════════════════
+       TOP BAR
+  ══════════════════════════════════════════════ -->
+  <header class="topbar" role="banner">
+    <div class="topbar-left">
+      <button class="menu-btn" id="menu-btn"
+              aria-label="Toggle navigation" aria-expanded="false"
+              aria-controls="sidebar">
+        ☰
+      </button>
+      <div class="breadcrumb" aria-label="Current location">
+        <span>Merciful Health</span>
+        <span class="breadcrumb-sep" aria-hidden="true">/</span>
+        <span class="breadcrumb-current" id="breadcrumb-current">Dashboard</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <button class="btn btn-secondary btn-sm" id="refresh-btn"
+              title="Refresh current view" aria-label="Refresh">
+        ↻ Refresh
+      </button>
+      <button class="btn btn-primary btn-sm" data-view="add-patient"
+              aria-label="Add new patient">
+        + New Patient
+      </button>
+    </div>
+  </header>
+
+  <!-- ══════════════════════════════════════════════
+       MAIN CONTENT
+  ══════════════════════════════════════════════ -->
+  <main class="content" id="main-content" role="main" aria-label="Main content">
+
+    <!-- ─────────────────────────────────────────
+         VIEW: DASHBOARD
+    ──────────────────────────────────────────── -->
+    <section class="view active" id="view-dashboard"
+             aria-label="Dashboard overview" aria-hidden="false">
+
+      <div class="section-header">
+        <div>
+          <h1 class="section-title">Good morning</h1>
+          <p class="section-subtitle">Here's your clinic at a glance.</p>
+        </div>
+      </div>
+
+      <!-- Alert: overdue follow-ups -->
+      <div class="alert alert-warn hidden" id="overdue-alert" role="alert" aria-live="polite">
+        <span aria-hidden="true">⚠</span>
+        <strong><span id="overdue-count">0</span> patient(s)</strong>&nbsp;have overdue follow-ups.
+        <button class="btn btn-sm" data-view="patients" data-status="Follow-up Needed"
+                style="margin-left:auto;background:rgba(138,48,0,.12);border-color:rgba(138,48,0,.3);color:var(--s-follow)">
+          Review →
+        </button>
+      </div>
+
+      <!-- Alert: due today -->
+      <div class="alert alert-info hidden" id="today-alert" role="status" aria-live="polite">
+        <span aria-hidden="true">◷</span>
+        <strong><span id="today-count">0</span> follow-up(s)</strong>&nbsp;scheduled for today.
+      </div>
+
+      <!-- KPI cards -->
+      <div class="kpi-grid" role="region" aria-label="Key metrics">
+        <div class="kpi" tabindex="0" aria-label="Total patients">
+          <div class="kpi-label">Total Patients</div>
+          <div class="kpi-value" id="m-total">—</div>
+          <div class="kpi-sub" id="m-total-sub">All time</div>
+        </div>
+        <div class="kpi" tabindex="0" aria-label="New patients">
+          <div class="kpi-label">New</div>
+          <div class="kpi-value" id="m-new">—</div>
+          <div class="kpi-sub" id="m-new-sub">Awaiting intake</div>
+        </div>
+        <div class="kpi" tabindex="0" aria-label="Patients in treatment">
+          <div class="kpi-label">In Treatment</div>
+          <div class="kpi-value" id="m-treat">—</div>
+          <div class="kpi-sub" id="m-treat-sub">Active cases</div>
+        </div>
+        <div class="kpi" tabindex="0" aria-label="Follow-up needed">
+          <div class="kpi-label">Follow-up</div>
+          <div class="kpi-value" id="m-followup">—</div>
+          <div class="kpi-sub" id="m-followup-sub">Pending review</div>
+        </div>
+        <div class="kpi" tabindex="0" aria-label="Closed cases">
+          <div class="kpi-label">Closed</div>
+          <div class="kpi-value" id="m-closed">—</div>
+          <div class="kpi-sub" id="m-closed-sub">Cases resolved</div>
+        </div>
+      </div>
+
+      <!-- Dashboard grid: charts + activity -->
+      <div class="dash-grid">
+
+        <!-- Status doughnut -->
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">Status Distribution</span>
+          </div>
+          <div class="card-body">
+            <div class="chart-wrap">
+              <canvas id="statusChart"
+                      aria-label="Doughnut chart showing patient status distribution"
+                      role="img"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Activity feed -->
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">Recent Activity</span>
+          </div>
+          <div class="card-body--flush" id="activity-feed"
+               role="log" aria-label="Recent system activity" aria-live="polite">
+          </div>
+        </div>
+
+        <!-- 30-day trend bar chart (spans full width) -->
+        <div class="card" style="grid-column:1/-1">
+          <div class="card-head">
+            <span class="card-title">Patient Registrations — Last 30 Days</span>
+          </div>
+          <div class="card-body">
+            <div class="chart-wrap">
+              <canvas id="trendChart"
+                      aria-label="Bar chart showing daily new patient registrations over the last 30 days"
+                      role="img"></canvas>
+            </div>
+          </div>
+        </div>
+
+      </div><!-- /dash-grid -->
+    </section>
+
+
+    <!-- ─────────────────────────────────────────
+         VIEW: PATIENT REGISTRY
+    ──────────────────────────────────────────── -->
+    <section class="view" id="view-patients"
+             aria-label="Patient registry" aria-hidden="true">
+
+      <div class="section-header">
+        <div>
+          <h1 class="section-title">Patient Registry</h1>
+          <p class="section-subtitle">Search, filter, and manage all patient records.</p>
+        </div>
+        <button class="btn btn-primary btn-sm" data-view="add-patient">
+          + New Patient
+        </button>
+      </div>
+
+      <div class="card">
+
+        <!-- Toolbar -->
+        <div class="toolbar" role="search" aria-label="Patient search and filters">
+          <div class="toolbar-left">
+            <div class="search-wrap">
+              <span class="search-icon" aria-hidden="true">⌕</span>
+              <input type="search" id="search-input"
+                     placeholder="Search name, phone, notes…"
+                     aria-label="Search patients"
+                     autocomplete="off" spellcheck="false">
+            </div>
+            <select id="status-filter" aria-label="Filter by status">
+              <option value="">All statuses</option>
+              <option value="New">New</option>
+              <option value="In Treatment">In Treatment</option>
+              <option value="Follow-up Needed">Follow-up Needed</option>
+              <option value="Closed">Closed</option>
+            </select>
+            <select id="priority-filter" aria-label="Filter by priority">
+              <option value="">All priorities</option>
+              <option value="Urgent">Urgent</option>
+              <option value="High">High</option>
+              <option value="Medium">Medium</option>
+              <option value="Low">Low</option>
+            </select>
+          </div>
+          <div class="toolbar-right">
+            <span id="patient-count" aria-live="polite" aria-atomic="true"
+                  style="font-size:.78rem;color:var(--ink-3)"></span>
+            <button class="btn btn-ghost btn-sm" id="clear-filters-btn"
+                    aria-label="Clear all filters">Clear</button>
+          </div>
+        </div>
+
+        <!-- Table -->
+        <div class="table-wrap" role="region" aria-label="Patient records table">
+          <table aria-label="Patient list" aria-rowcount="-1">
+            <thead>
+              <tr>
+                <th scope="col" class="sortable" data-sort="full_name">
+                  Name <span class="sort-arrow" aria-hidden="true">↕</span>
+                </th>
+                <th scope="col">Phone</th>
+                <th scope="col" class="sortable" data-sort="status">
+                  Status <span class="sort-arrow" aria-hidden="true">↕</span>
+                </th>
+                <th scope="col" class="sortable" data-sort="priority">
+                  Priority <span class="sort-arrow" aria-hidden="true">↕</span>
+                </th>
+                <th scope="col" class="sortable" data-sort="next_follow_up">
+                  Next Follow-up <span class="sort-arrow" aria-hidden="true">↕</span>
+                </th>
+                <th scope="col">Tags</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="patient-tbody">
+              <tr>
+                <td colspan="7" style="text-align:center;padding:40px">
+                  <div class="spinner" role="status" aria-label="Loading patients"></div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Pagination -->
+        <div class="pagination" role="navigation" aria-label="Pagination">
+          <span id="pagination-info" aria-live="polite"></span>
+          <div class="page-btns" id="page-btns"></div>
+        </div>
+
+      </div><!-- /card -->
+    </section>
+
+
+    <!-- ─────────────────────────────────────────
+         VIEW: ADD PATIENT
+    ──────────────────────────────────────────── -->
+    <section class="view" id="view-add-patient"
+             aria-label="Add new patient" aria-hidden="true">
+
+      <div class="section-header">
+        <div>
+          <h1 class="section-title">New Patient</h1>
+          <p class="section-subtitle">Register a new patient in the system.</p>
+        </div>
+      </div>
+
+      <div style="max-width:600px">
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">Patient Record</span>
+          </div>
+          <div class="card-body">
+
+            <form id="add-patient-form" class="form-grid" novalidate
+                  aria-label="New patient registration form">
+
+              <!-- Name + Phone -->
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" for="add-name">
+                    Full Name <span aria-hidden="true" style="color:var(--p-urgent)">*</span>
+                  </label>
+                  <input id="add-name" name="full_name"
+                         placeholder="e.g. Amina Yusuf"
+                         required maxlength="120"
+                         autocomplete="name"
+                         aria-required="true">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="add-phone">
+                    Phone <span aria-hidden="true" style="color:var(--p-urgent)">*</span>
+                  </label>
+                  <input id="add-phone" name="phone"
+                         placeholder="+254 700 000 000"
+                         required maxlength="30"
+                         type="tel" autocomplete="tel"
+                         aria-required="true">
+                </div>
+              </div>
+
+              <!-- Email + DOB -->
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" for="add-email">Email</label>
+                  <input id="add-email" name="email"
+                         type="email" placeholder="patient@example.com"
+                         maxlength="120" autocomplete="email">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="add-dob">Date of Birth</label>
+                  <input id="add-dob" name="date_of_birth" type="date">
+                </div>
+              </div>
+
+              <!-- Status + Priority -->
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" for="add-status">
+                    Status <span aria-hidden="true" style="color:var(--p-urgent)">*</span>
+                  </label>
+                  <select id="add-status" name="status"
+                          required aria-required="true">
+                    <option value="">Select status</option>
+                    <option value="New">New</option>
+                    <option value="In Treatment">In Treatment</option>
+                    <option value="Follow-up Needed">Follow-up Needed</option>
+                    <option value="Closed">Closed</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="add-priority">Priority</label>
+                  <select id="add-priority" name="priority">
+                    <option value="Low">Low</option>
+                    <option value="Medium" selected>Medium</option>
+                    <option value="High">High</option>
+                    <option value="Urgent">Urgent</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Follow-up date -->
+              <div class="form-group">
+                <label class="form-label" for="add-followup">Next Follow-up Date</label>
+                <input id="add-followup" name="next_follow_up" type="date">
+              </div>
+
+              <!-- Tags -->
+              <div class="form-group">
+                <label class="form-label">Tags</label>
+                <div class="tags-input-wrap" id="add-tags-wrap"
+                     role="group" aria-label="Patient tags. Press Enter or comma to add.">
+                  <input class="tags-input-bare" type="text"
+                         placeholder="Type a tag, press Enter…"
+                         aria-label="Add tags" maxlength="40">
+                </div>
+                <span class="form-hint">e.g. diabetes, referred, oncology</span>
+              </div>
+
+              <!-- Notes -->
+              <div class="form-group">
+                <label class="form-label" for="add-notes">Clinical Notes</label>
+                <textarea id="add-notes" name="notes"
+                          placeholder="Patient history, symptoms, referrals, allergies…"
+                          maxlength="4000"
+                          aria-describedby="notes-counter-hint"></textarea>
+                <div style="display:flex;justify-content:space-between;align-items:center">
+                  <span class="form-hint" id="notes-counter-hint">Free text clinical notes</span>
+                  <span style="font-size:.7rem;color:var(--ink-3)">
+                    <span id="add-notes-counter">0</span>/4000
+                  </span>
+                </div>
+              </div>
+
+              <button type="submit" class="btn btn-primary" id="add-submit-btn"
+                      style="width:100%;justify-content:center;padding:11px">
+                Save Patient Record
+              </button>
+
+            </form>
+
+          </div><!-- /card-body -->
+        </div><!-- /card -->
+      </div>
+
+    </section><!-- /view-add-patient -->
+
+  </main><!-- /content -->
+</div><!-- /app-shell -->
+
+
+<!-- ══════════════════════════════════════════════
+     MODAL: EDIT PATIENT
+══════════════════════════════════════════════ -->
+<div class="modal-overlay" id="edit-modal"
+     role="dialog" aria-modal="true" aria-labelledby="edit-modal-heading">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 class="modal-title" id="edit-modal-heading">
+        Edit — <span id="edit-modal-name"></span>
+      </h2>
+      <button class="modal-close" id="edit-modal-close"
+              aria-label="Close edit modal">✕</button>
+    </div>
+    <div class="modal-body">
+      <form id="edit-form" class="form-grid" novalidate>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="edit-phone">Phone</label>
+            <input id="edit-phone" name="phone" type="tel" maxlength="30">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="edit-email">Email</label>
+            <input id="edit-email" name="email" type="email" maxlength="120">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="edit-status">Status</label>
+            <select id="edit-status" name="status">
+              <option value="New">New</option>
+              <option value="In Treatment">In Treatment</option>
+              <option value="Follow-up Needed">Follow-up Needed</option>
+              <option value="Closed">Closed</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="edit-priority">Priority</label>
+            <select id="edit-priority" name="priority">
+              <option value="Low">Low</option>
+              <option value="Medium">Medium</option>
+              <option value="High">High</option>
+              <option value="Urgent">Urgent</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="edit-followup">Next Follow-up</label>
+            <input id="edit-followup" name="next_follow_up" type="date">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="edit-dob">Date of Birth</label>
+            <input id="edit-dob" name="date_of_birth" type="date">
+          </div>
+        </div>
+
+        <!-- Tags -->
+        <div class="form-group">
+          <label class="form-label">Tags</label>
+          <div class="tags-input-wrap" id="edit-tags-wrap"
+               role="group" aria-label="Patient tags">
+            <input class="tags-input-bare" type="text"
+                   placeholder="Add tag, press Enter…"
+                   aria-label="Add tags" maxlength="40">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="edit-notes">Clinical Notes</label>
+          <textarea id="edit-notes" name="notes" maxlength="4000"></textarea>
+        </div>
+
+      </form>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" id="edit-cancel-btn">Cancel</button>
+      <button type="submit" class="btn btn-primary" id="edit-submit-btn"
+              form="edit-form">Save Changes</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════
+     MODAL: DELETE CONFIRMATION
+══════════════════════════════════════════════ -->
+<div class="modal-overlay" id="delete-modal"
+     role="dialog" aria-modal="true" aria-labelledby="delete-modal-heading">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-head">
+      <h2 class="modal-title" id="delete-modal-heading">Remove Patient?</h2>
+      <button class="modal-close" id="delete-modal-close"
+              aria-label="Close delete modal">✕</button>
+    </div>
+    <div class="modal-body">
+      <p style="font-family:var(--font-body);font-size:.9rem;color:var(--ink-2);line-height:1.7;margin-bottom:6px">
+        You are about to permanently remove
+        <strong id="delete-patient-name"></strong>
+        from the patient registry.
+      </p>
+      <p style="font-size:.82rem;color:var(--ink-3);font-family:var(--font-body)">
+        Activity logs associated with this patient will be retained.
+        This action cannot be undone.
+      </p>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" id="delete-cancel-btn">Cancel</button>
+      <button type="button" class="btn btn-danger"    id="delete-confirm-btn">Delete Patient</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════
+     MODAL: PATIENT DETAIL
+══════════════════════════════════════════════ -->
+<div class="modal-overlay" id="detail-modal"
+     role="dialog" aria-modal="true" aria-labelledby="detail-modal-heading">
+  <div class="modal modal-lg">
+    <div class="modal-head">
+      <h2 class="modal-title" id="detail-modal-heading" id="detail-modal-title">
+        Patient Detail
+      </h2>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button class="btn btn-secondary btn-sm" id="detail-edit-btn">✎ Edit</button>
+        <button class="modal-close" id="detail-modal-close"
+                aria-label="Close patient detail">✕</button>
+      </div>
+    </div>
+    <div class="modal-body" id="detail-body"
+         style="min-height:200px">
+      <!-- Populated by JS -->
+    </div>
+  </div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════
+     TOAST NOTIFICATIONS
+══════════════════════════════════════════════ -->
+<div class="toast-area" id="toast-area"
+     role="region" aria-label="Notifications" aria-live="polite">
+</div>
+
+<!-- App JS — deferred so DOM is ready -->
+<script src="/static/js/app.js" defer></script>
+</body>
+</html>

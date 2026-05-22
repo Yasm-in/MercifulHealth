@@ -1,0 +1,8 @@
+# Merciful Health CRM v3  ·  Python dependencies
+# ─────────────────────────────────────────────────────────
+# Pin minor versions for reproducible builds.
+# Run `pip install -r requirements.txt` to install.
+# Run `pip install -r requirements-dev.txt` for test tools.
+
+Flask>=3.0.0,<4.0.0
+gunicorn>=21.2.0,<22.0.0
